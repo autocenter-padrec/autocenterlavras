@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' https://script.google.com https://script.googleusercontent.com;
+                 style-src 'self' 'unsafe-inline';
+                 script-src 'self' 'unsafe-inline';
+                 connect-src 'self' https://script.google.com https://script.googleusercontent.com;">
+  <title>Portal de Consulta — Serviços & Comissões</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warning: #eab308;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --input-bg: #0f172a;
+      --border-radius: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { background-color: var(--bg-color); color: var(--text-main); min-height: 100vh; }
+    .hidden { display: none !important; }
+
+    /* LOADER */
+    .loader-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(11, 17, 32, 0.72);
+      backdrop-filter: blur(2px); z-index: 25000; align-items: center; justify-content: center;
+    }
+    .loader-overlay.active { display: flex !important; }
+    .loader-box {
+      background: var(--card-bg); border: 1px solid var(--card-border); padding: 20px 26px;
+      border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .spinner {
+      width: 34px; height: 34px; border: 4px solid rgba(59, 130, 246, 0.25);
+      border-top-color: #3b82f6; border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* LOGIN */
+    .login-wrapper {
+      display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 75%);
+    }
+    .login-card {
+      background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 16px;
+      padding: 32px; max-width: 430px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    }
+    .login-card h1 { font-size: 1.45rem; text-align: center; margin-bottom: 4px; }
+    .login-card p.sub { color: var(--text-muted); font-size: 0.88rem; text-align: center; margin-bottom: 20px; }
+
+    .role-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: var(--input-bg);
+      padding: 5px; border-radius: 8px; border: 1px solid var(--card-border); margin-bottom: 18px;
+    }
+    .role-tab {
+      padding: 9px; border: none; border-radius: 6px; background: transparent; color: var(--text-muted);
+      font-weight: 600; font-size: 0.88rem; cursor: pointer; transition: 0.15s;
+    }
+    .role-tab.active { background: var(--primary); color: #fff; }
+
+    /* CONTAINER PRINCIPAL */
+    .container { max-width: 1240px; margin: 0 auto; padding: 20px; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--card-border);
+    }
+    .topbar h1 { font-size: 1.35rem; }
+    .topbar p { font-size: 0.84rem; color: var(--text-muted); }
+
+    .badge-live {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem;
+      background: rgba(22, 163, 74, 0.14); border: 1px solid rgba(34, 197, 94, 0.35);
+      color: #86efac; padding: 4px 10px; border-radius: 999px;
+    }
+    .dot-pulse {
+      width: 8px; height: 8px; border-radius: 50%; background: #22c55e;
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    /* KPIs */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .kpi-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--border-radius); padding: 15px; }
+    .kpi-card.highlight { border-color: var(--success); background: rgba(22, 163, 74, 0.1); }
+    .kpi-label { font-size: 0.74rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-val { font-size: 1.38rem; font-weight: 700; margin-top: 5px; }
+
+    /* CARDS & FORMS */
+    .card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--border-radius); padding: 18px; margin-bottom: 18px; }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      border-bottom: 1px solid var(--card-border); padding-bottom: 10px; margin-bottom: 14px;
+    }
+    .card-header h2 { font-size: 1.05rem; }
+
+    .form-group { display: flex; flex-direction: column; margin-bottom: 12px; }
+    label { font-size: 0.82rem; color: var(--text-muted); margin-bottom: 4px; font-weight: 500; }
+    input, select {
+      background: var(--input-bg); border: 1px solid var(--card-border); color: var(--text-main);
+      padding: 9px 11px; border-radius: 6px; font-size: 0.92rem; width: 100%;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--primary); }
+
+    .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 14px; }
+    .filter-bar .form-group { margin-bottom: 0; flex: 1; min-width: 150px; }
+
+    .quick-dates { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+
+    .btn {
+      padding: 9px 14px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;
+      font-size: 0.86rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: 0.15s;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-secondary { background: #334155; color: #fff; }
+    .btn-secondary:hover:not(:disabled) { background: #475569; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warning { background: var(--warning); color: #0f172a; }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* TABELAS */
+    .table-responsive { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--card-border); }
+    th { color: var(--text-muted); font-weight: 600; background: #131c31; white-space: nowrap; }
+    tr.row-estornado td { text-decoration: line-through; color: #f87171; opacity: 0.75; }
+
+    .pagination-bar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--card-border); font-size: 0.84rem; color: var(--text-muted);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .print-header { display: none; }
+
+    @media (max-width: 768px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .container { padding: 12px; }
+    }
+
+    /* IMPRESSÃO / PDF */
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      .no-print, .topbar, .filter-bar, .quick-dates, .pagination-bar, .btn, .loader-overlay, #secAdminSenhas { display: none !important; }
+      .container { max-width: 100% !important; padding: 0 !important; }
+      .card { border: none !important; background: #fff !important; padding: 0 !important; margin-bottom: 16px !important; }
+      .kpi-grid { grid-template-columns: repeat(4, 1fr) !important; gap: 8px !important; margin-bottom: 14px !important; }
+      .kpi-card { border: 1px solid #cbd5e1 !important; background: #f8fafc !important; padding: 8px !important; }
+      .kpi-label { color: #334155 !important; font-size: 0.68rem !important; }
+      .kpi-val { color: #000 !important; font-size: 1rem !important; }
+      table { font-size: 0.78rem !important; }
+      th, td { border: 1px solid #cbd5e1 !important; color: #000 !important; padding: 6px !important; }
+      th { background: #f1f5f9 !important; }
+      .print-header { display: block !important; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; }
+      body.print-resumo-only #cardHistoricoServicos { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LOADER GLOBAL -->
+  <div id="globalLoader" class="loader-overlay">
+    <div class="loader-box">
+      <div class="spinner"></div>
+      <div id="loaderMsg" style="font-size:0.88rem; font-weight:600;">Carregando...</div>
+    </div>
+  </div>
+
+  <!-- TELA 1: LOGIN DE CONSULTA -->
+  <div id="viewLogin" class="login-wrapper">
+    <div class="login-card">
+      <h1 id="loginEmpresaNome">Portal de Consulta</h1>
+      <p class="sub">Conferência de Serviços Realizados & Comissões</p>
+
+      <div class="role-tabs">
+        <button type="button" id="tabMecanico" class="role-tab active" onclick="selecionarPerfilLogin('mecanico')">
+          🔧 Sou Mecânico
+        </button>
+        <button type="button" id="tabAdmin" class="role-tab" onclick="selecionarPerfilLogin('admin')">
+          🛡️ Administrador
+        </button>
+      </div>
+
+      <form onsubmit="realizarLoginConsulta(event)">
+        <div id="grupoSelectMecanico" class="form-group">
+          <label for="loginMecanicoId">Selecione seu Nome</label>
+          <select id="loginMecanicoId">
+            <option value="">Carregando lista...</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="loginSenha" id="lblLoginSenha">Sua Senha de Acesso</label>
+          <input type="password" id="loginSenha" required placeholder="Digite sua senha" autocomplete="current-password">
+        </div>
+
+        <button type="submit" id="btnEntrarConsulta" class="btn btn-primary" style="width:100%; margin-top:4px;">
+          🔓 Acessar Consultas
+        </button>
+      </form>
+
+      <div style="margin-top:14px; text-align:center;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="carregarListaMecanicosInicial()">
+          🔄 Atualizar Lista de Mecânicos
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TELA 2: PAINEL DE CONSULTAS -->
+  <div id="viewPainel" class="container hidden">
+    <div class="topbar">
+      <div>
+        <h1 id="painelEmpresaNome">Oficina Mecânica</h1>
+        <p>
+          Logado como: <strong id="lblUsuarioLogado">-</strong>
+          &nbsp;•&nbsp;
+          <span class="badge-live"><span class="dot-pulse"></span> Tempo Real (30s)</span>
+        </p>
+      </div>
+      <div class="btn-group no-print">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="consultarDados(estado.paginacao.page || 1, true)">🔄 Atualizar Agora</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="gerarPdfHistorico()">📄 Gerar PDF</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="sairConsulta()">🚪 Sair</button>
+      </div>
+    </div>
+
+    <!-- CABEÇALHO EXCLUSIVO PARA IMPRESSÃO / PDF -->
+    <div class="print-header">
+      <h2 id="pdfTitulo" style="margin-bottom:4px;">Relatório de Serviços</h2>
+      <p id="pdfSubtitulo" style="font-size:0.84rem; color:#334155;"></p>
+    </div>
+
+    <!-- KPIs DO PERÍODO -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Atendimentos no Período</div>
+        <div class="kpi-val" id="kpiAtendimentos">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Qtd. Serviços Executados</div>
+        <div class="kpi-val" id="kpiQtdServicos">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Valor Total dos Serviços</div>
+        <div class="kpi-val" id="kpiValorTotal" style="color:#60a5fa;">R$ 0,00</div>
+      </div>
+      <div class="kpi-card highlight">
+        <div class="kpi-label">Total de Comissões</div>
+        <div class="kpi-val" id="kpiComissaoTotal" style="color:#4ade80;">R$ 0,00</div>
+      </div>
+    </div>
+
+    <!-- RESUMO CONSOLIDADO POR MECÂNICO (EXCLUSIVO ADMINISTRADOR) -->
+    <div id="cardResumoTodosMecanicos" class="card hidden">
+      <div class="card-header">
+        <div>
+          <h2>Resumo por Mecânico no Período</h2>
+          <small style="color:var(--text-muted); font-size:0.8rem;">Visão consolidada de todos os profissionais</small>
+        </div>
+        <div class="btn-group no-print">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="exportarCsvMecanicos()">📊 CSV Mecânicos</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="gerarPdfResumoMecanicos()">📄 PDF Resumo Mecânicos</button>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Mecânico</th>
+              <th>Atendimentos</th>
+              <th>Qtd. Serviços</th>
+              <th>Faturamento</th>
+              <th>Comissão</th>
+              <th class="no-print">Filtrar</th>
+            </tr>
+          </thead>
+          <tbody id="tbResumoMecanicos"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- HISTÓRICO DETALHADO POR PERÍODO -->
+    <div id="cardHistoricoServicos" class="card">
+      <div class="card-header">
+        <div>
+          <h2>Histórico de Serviços Realizados</h2>
+          <small id="lblPeriodoAtivo" style="color:var(--text-muted); font-size:0.8rem;">Período: -</small>
+        </div>
+        <div class="btn-group no-print">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="exportarCsvServicos()">📊 Exportar CSV</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="gerarPdfHistorico()">🖨️ Imprimir / PDF</button>
+        </div>
+      </div>
+
+      <!-- ATALHOS RÁPIDOS DE PERÍODO -->
+      <div class="quick-dates no-print">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="aplicarAtalhoData('hoje')">Hoje</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="aplicarAtalhoData('semana')">Últimos 7 dias</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="aplicarAtalhoData('mes')">Mês Atual</button>
+      </div>
+
+      <!-- BARRA DE FILTROS -->
+      <div class="filter-bar no-print">
+        <div class="form-group">
+          <label for="filtroInicio">Data Inicial</label>
+          <input type="date" id="filtroInicio" onchange="consultarDados(1, true)">
+        </div>
+        <div class="form-group">
+          <label for="filtroFim">Data Final</label>
+          <input type="date" id="filtroFim" onchange="consultarDados(1, true)">
+        </div>
+        <div id="boxFiltroMecanicoAdmin" class="form-group hidden">
+          <label for="filtroMecanico">Mecânico</label>
+          <select id="filtroMecanico" onchange="consultarDados(1, true)">
+            <option value="">Todos os Mecânicos</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="filtroBusca">Buscar (Cliente / Serviço)</label>
+          <input type="text" id="filtroBusca" placeholder="Digite para filtrar..." oninput="agendarBusca()">
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Data / Hora</th>
+              <th>Cliente / Placa</th>
+              <th>Mecânico</th>
+              <th>Serviço</th>
+              <th>Qtd</th>
+              <th>Pagamento</th>
+              <th>Valor Total</th>
+              <th>Comissão</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="tbHistoricoServicos"></tbody>
+        </table>
+      </div>
+
+      <div class="pagination-bar no-print">
+        <span id="lblPaginacaoInfo">0 registros encontrados</span>
+        <div class="btn-group">
+          <button type="button" id="btnPagAnt" class="btn btn-secondary btn-sm" onclick="mudarPagina(-1)">⬅️ Anterior</button>
+          <span id="lblPagAtual" style="padding:0 6px;">Página 1 de 1</span>
+          <button type="button" id="btnPagProx" class="btn btn-secondary btn-sm" onclick="mudarPagina(1)">Próxima ➡️</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GESTÃO DE SENHAS DE ACESSO (EXCLUSIVO ADMINISTRADOR) -->
+    <div id="secAdminSenhas" class="card hidden no-print">
+      <div class="card-header">
+        <div>
+          <h2>🔐 Gerenciamento de Senhas de Consulta (Exclusivo Administrador)</h2>
+          <small style="color:var(--text-muted); font-size:0.8rem;">As senhas são armazenadas na planilha com criptografia SHA-256 + Salt</small>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <h3 style="font-size:0.95rem; margin-bottom:10px;">Definir / Redefinir Senha de Mecânico</h3>
+          <div class="form-group">
+            <label for="admSelMecanicoSenha">Mecânico</label>
+            <select id="admSelMecanicoSenha"></select>
+          </div>
+          <div class="form-group">
+            <label for="admNovaSenhaMec">Nova Senha do Mecânico (mín. 4 caracteres)</label>
+            <input type="password" id="admNovaSenhaMec" placeholder="Digite a senha para o mecânico">
+          </div>
+          <button type="button" class="btn btn-success btn-sm" onclick="salvarSenhaMecanico()">💾 Salvar Senha do Mecânico</button>
+        </div>
+
+        <div>
+          <h3 style="font-size:0.95rem; margin-bottom:10px;">Alterar Senha do Administrador</h3>
+          <div class="form-group">
+            <label for="admSenhaAtual">Senha Atual do Administrador</label>
+            <input type="password" id="admSenhaAtual" placeholder="Senha atual">
+          </div>
+          <div class="form-group">
+            <label for="admSenhaNova">Nova Senha do Administrador (mín. 6 caracteres)</label>
+            <input type="password" id="admSenhaNova" placeholder="Nova senha">
+          </div>
+          <button type="button" class="btn btn-warning btn-sm" onclick="alterarSenhaAdmin()">🔑 Atualizar Senha Admin</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ENDEREÇO FIXO DA BASE DE DADOS (WEB APP DO GOOGLE APPS SCRIPT)
+    // Substitua o ID abaixo pela implantação /exec da instância de consulta
+    // =========================================================================
+    const URL_BASE_CONSULTA = "https://script.google.com/macros/s/AKfycbx1tT7vidpUkkHkMIg3tKNyGJ_GyXomiCn5eDfjnwWU2WiaixQ_TLZ04rmkV_mJR7U/exec";
+    const KEY_SESSAO_CONSULTA = "oficina_consulta_sessao_v1";
+
+    let perfilSelecionado = "mecanico";
+    let sessao = null;
+    let autoRefreshTimer = null;
+    let buscaTimer = null;
+
+    let estado = {
+      config: { nomeEmpresa: "Oficina Mecânica" },
+      mecanicos: [],
+      atendimentos: [],
+      resumoPeriodo: {},
+      resumoMecanicos: [],
+      paginacao: { page: 1, totalPages: 1, totalRegistros: 0 }
+    };
+
+    function obterEndpointApi() {
+      if (window.location.href.indexOf("script.google.com") !== -1 && window.location.href.indexOf("/exec") !== -1) {
+        return window.location.href.split("?")[0];
+      }
+      return URL_BASE_CONSULTA;
+    }
+
+    function escapeHtml(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function formatarMoeda(centavos) {
+      return "R$ " + ((Number(centavos) || 0) / 100).toFixed(2).replace(".", ",");
+    }
+
+    function formatarDataBr(iso) {
+      if (!iso) return "-";
+      const p = String(iso).split("-");
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
+    }
+
+    function getHojeIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function mostrarLoader(msg) {
+      document.getElementById("loaderMsg").innerText = msg || "Consultando...";
+      document.getElementById("globalLoader").classList.add("active");
+    }
+
+    function ocultarLoader() {
+      document.getElementById("globalLoader").classList.remove("active");
+    }
+
+    async function init() {
+      const hoje = getHojeIso();
+      document.getElementById("filtroInicio").value = hoje;
+      document.getElementById("filtroFim").value = hoje;
+
+      document.getElementById("tbResumoMecanicos").addEventListener("click", (ev) => {
+        const btn = ev.target.closest(".btn-filtrar-mec");
+        if (btn) {
+          filtrarPorMecanicoAdmin(btn.dataset.mecanico || "");
+        }
+      });
+
+      const savedSessao = sessionStorage.getItem(KEY_SESSAO_CONSULTA);
+      if (savedSessao) {
+        try {
+          sessao = JSON.parse(savedSessao);
+          if (sessao && sessao.sessionToken) {
+            entrarPainel();
+            return;
+          }
+        } catch (e) {}
+      }
+
+      await carregarListaMecanicosInicial();
+    }
+
+    function selecionarPerfilLogin(perfil) {
+      perfilSelecionado = perfil;
+      document.getElementById("tabMecanico").classList.toggle("active", perfil === "mecanico");
+      document.getElementById("tabAdmin").classList.toggle("active", perfil === "admin");
+      document.getElementById("grupoSelectMecanico").classList.toggle("hidden", perfil !== "mecanico");
+      document.getElementById("lblLoginSenha").innerText =
+        perfil === "admin" ? "Senha do Administrador" : "Sua Senha de Acesso";
+      document.getElementById("loginSenha").value = "";
+    }
+
+    async function carregarListaMecanicosInicial() {
+      mostrarLoader("Sincronizando lista de mecânicos...");
+      try {
+        const params = new URLSearchParams({ action: "listarMecanicos" });
+        const res = await fetch(`${obterEndpointApi()}?${params.toString()}`);
+        const data = await res.json();
+        if (data.status === "ok") {
+          const nomeEmp = (data.config && data.config.nomeEmpresa) || "Portal de Consulta";
+          document.getElementById("loginEmpresaNome").innerText = nomeEmp;
+          const sel = document.getElementById("loginMecanicoId");
+          const lista = data.mecanicos || [];
+          sel.innerHTML = '<option value="">Selecione seu nome...</option>' +
+            lista.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.nome)}</option>`).join("");
+        }
+      } catch (e) {
+        alert("Erro ao carregar dados do servidor. Verifique sua conexão com a internet.");
+      } finally {
+        ocultarLoader();
+      }
+    }
+
+    async function realizarLoginConsulta(e) {
+      e.preventDefault();
+      const senha = document.getElementById("loginSenha").value;
+      const selMec = document.getElementById("loginMecanicoId");
+      const mecanicoId = selMec.value;
+      const mecanicoNome = selMec.options[selMec.selectedIndex]
+        ? selMec.options[selMec.selectedIndex].text
+        : "";
+
+      if (perfilSelecionado === "mecanico" && !mecanicoId) {
+        alert("Selecione o seu nome na lista.");
+        return;
+      }
+
+      mostrarLoader("Validando credenciais...");
+      try {
+        const res = await fetch(obterEndpointApi(), {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "login",
+            perfil: perfilSelecionado,
+            mecanicoId: mecanicoId,
+            mecanicoNome: mecanicoNome,
+            senha: senha
+          })
+        });
+        const data = await res.json();
+        if (data.status === "ok" && data.sessionToken) {
+          sessao = {
+            sessionToken: data.sessionToken,
+            role: data.role,
+            nome: data.nome
+          };
+          sessionStorage.setItem(KEY_SESSAO_CONSULTA, JSON.stringify(sessao));
+          document.getElementById("loginSenha").value = "";
+          entrarPainel();
+        } else {
+          alert("⚠️ " + (data.message || "Falha na autenticação."));
+        }
+      } catch (err) {
+        alert("Erro de comunicação com o servidor.");
+      } finally {
+        ocultarLoader();
+      }
+    }
+
+    function entrarPainel() {
+      document.getElementById("viewLogin").classList.add("hidden");
+      document.getElementById("viewPainel").classList.remove("hidden");
+
+      const isAdmin = (sessao.role === "admin");
+      document.getElementById("lblUsuarioLogado").innerText = isAdmin ? "Administrador (Acesso Completo)" : `${sessao.nome} (Mecânico)`;
+      document.getElementById("cardResumoTodosMecanicos").classList.toggle("hidden", !isAdmin);
+      document.getElementById("boxFiltroMecanicoAdmin").classList.toggle("hidden", !isAdmin);
+      document.getElementById("secAdminSenhas").classList.toggle("hidden", !isAdmin);
+
+      consultarDados(1, true);
+
+      if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+      autoRefreshTimer = setInterval(() => {
+        if (sessao) consultarDados(estado.paginacao.page || 1, false);
+      }, 30000);
+    }
+
+    async function sairConsulta() {
+      if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+      if (sessao && sessao.sessionToken) {
+        try {
+          await fetch(obterEndpointApi(), {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "logout",
+              sessionToken: sessao.sessionToken
+            })
+          });
+        } catch (e) {}
+      }
+      sessao = null;
+      sessionStorage.removeItem(KEY_SESSAO_CONSULTA);
+      document.getElementById("viewPainel").classList.add("hidden");
+      document.getElementById("viewLogin").classList.remove("hidden");
+      carregarListaMecanicosInicial();
+    }
+
+    function aplicarAtalhoData(tipo) {
+      const hoje = new Date();
+      const fimIso = getHojeIso();
+      let inicioIso = fimIso;
+
+      if (tipo === "semana") {
+        const d = new Date(hoje);
+        d.setDate(d.getDate() - 6);
+        inicioIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      } else if (tipo === "mes") {
+        inicioIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-01`;
+      }
+
+      document.getElementById("filtroInicio").value = inicioIso;
+      document.getElementById("filtroFim").value = fimIso;
+      consultarDados(1, true);
+    }
+
+    function agendarBusca() {
+      if (buscaTimer) clearTimeout(buscaTimer);
+      buscaTimer = setTimeout(() => consultarDados(1, false), 400);
+    }
+
+    async function consultarDados(page = 1, exibirLoader = false) {
+      if (!sessao) return;
+      if (exibirLoader) mostrarLoader("Buscando serviços...");
+
+      const params = new URLSearchParams({
+        action: "consultar",
+        sessionToken: sessao.sessionToken,
+        inicio: document.getElementById("filtroInicio").value,
+        fim: document.getElementById("filtroFim").value,
+        mecanico: sessao.role === "admin" ? document.getElementById("filtroMecanico").value : "",
+        busca: document.getElementById("filtroBusca").value.trim(),
+        page: String(page),
+        limit: "150"
+      });
+
+      try {
+        const res = await fetch(`${obterEndpointApi()}?${params.toString()}`);
+        const data = await res.json();
+
+        if (data.status !== "ok") {
+          if (data.code === 403) {
+            alert(data.message || "Sessão expirada.");
+            sairConsulta();
+            return;
+          }
+          throw new Error(data.message);
+        }
+
+        estado.config = data.config || estado.config;
+        estado.mecanicos = data.mecanicos || [];
+        estado.atendimentos = data.atendimentos || [];
+        estado.resumoPeriodo = data.resumoPeriodo || {};
+        estado.resumoMecanicos = data.resumoMecanicos || [];
+        estado.paginacao = data.paginacao || { page: 1, totalPages: 1, totalRegistros: 0 };
+
+        renderizarPainel();
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (exibirLoader) ocultarLoader();
+      }
+    }
+
+    function mudarPagina(delta) {
+      const nova = (estado.paginacao.page || 1) + delta;
+      if (nova >= 1 && nova <= (estado.paginacao.totalPages || 1)) {
+        consultarDados(nova, true);
+      }
+    }
+
+    function renderizarPainel() {
+      const nomeEmp = (estado.config && estado.config.nomeEmpresa) || "Oficina Mecânica";
+      document.getElementById("painelEmpresaNome").innerText = nomeEmp;
+
+      const r = estado.resumoPeriodo || {};
+      document.getElementById("kpiAtendimentos").innerText = r.quantidadeAtendimentos || 0;
+      document.getElementById("kpiQtdServicos").innerText = r.quantidadeServicos || 0;
+      document.getElementById("kpiValorTotal").innerText = formatarMoeda(r.totalLiquidoCentavos);
+      document.getElementById("kpiComissaoTotal").innerText = formatarMoeda(r.totalComissaoCentavos);
+
+      const inicio = document.getElementById("filtroInicio").value;
+      const fim = document.getElementById("filtroFim").value;
+      document.getElementById("lblPeriodoAtivo").innerText = `Período: ${formatarDataBr(inicio)} até ${formatarDataBr(fim)}`;
+
+      if (sessao.role === "admin") {
+        const selFiltro = document.getElementById("filtroMecanico");
+        const atualFiltro = selFiltro.value;
+        selFiltro.innerHTML = '<option value="">Todos os Mecânicos</option>' +
+          estado.mecanicos.map(m => `<option value="${escapeHtml(m.nome)}">${escapeHtml(m.nome)}</option>`).join("");
+        selFiltro.value = atualFiltro;
+
+        const selSenha = document.getElementById("admSelMecanicoSenha");
+        const atualSenha = selSenha.value;
+        selSenha.innerHTML = estado.mecanicos.map(m =>
+          `<option value="${escapeHtml(m.id)}">${escapeHtml(m.nome)} ${m.temSenha ? "(Senha Ativa ✓)" : "(Sem Senha ⚠️)"}</option>`
+        ).join("");
+        if (atualSenha) selSenha.value = atualSenha;
+
+        const tbMec = document.getElementById("tbResumoMecanicos");
+        if (estado.resumoMecanicos.length === 0) {
+          tbMec.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhum serviço no período.</td></tr>';
+        } else {
+          let totA = 0, totQ = 0, totF = 0, totC = 0;
+          const linhasMec = estado.resumoMecanicos.map(m => {
+            totA += Number(m.atendimentos) || 0;
+            totQ += Number(m.quantidadeServicos) || 0;
+            totF += Number(m.faturamentoCentavos) || 0;
+            totC += Number(m.comissaoCentavos) || 0;
+            return `
+              <tr>
+                <td><strong>${escapeHtml(m.mecanico)}</strong></td>
+                <td>${m.atendimentos}</td>
+                <td>${m.quantidadeServicos}</td>
+                <td style="color:#60a5fa;">${formatarMoeda(m.faturamentoCentavos)}</td>
+                <td style="color:#4ade80;">${formatarMoeda(m.comissaoCentavos)}</td>
+                <td class="no-print">
+                  <button type="button" class="btn btn-secondary btn-sm btn-filtrar-mec" data-mecanico="${escapeHtml(m.mecanico)}">🔍 Ver</button>
+                </td>
+              </tr>`;
+          }).join("");
+
+          tbMec.innerHTML = linhasMec + `
+            <tr style="font-weight:700; background:rgba(37,99,235,0.12);">
+              <td>TOTAL GERAL</td>
+              <td>${totA}</td>
+              <td>${totQ}</td>
+              <td style="color:#60a5fa;">${formatarMoeda(totF)}</td>
+              <td style="color:#4ade80;">${formatarMoeda(totC)}</td>
+              <td class="no-print">-</td>
+            </tr>`;
+        }
+      }
+
+      const tbServ = document.getElementById("tbHistoricoServicos");
+      if (estado.atendimentos.length === 0) {
+        tbServ.innerHTML = '<tr><td colspan="9" style="text-align:center; color:var(--text-muted);">Nenhum serviço encontrado neste período.</td></tr>';
+      } else {
+        tbServ.innerHTML = estado.atendimentos.map(at => {
+          const estornado = at.status === "ESTORNADO";
+          return `
+            <tr class="${estornado ? "row-estornado" : ""}">
+              <td>${escapeHtml(at.dataHora)}</td>
+              <td>${escapeHtml(at.cliente)}${at.observacao ? `<br><small style="color:var(--text-muted);">${escapeHtml(at.observacao)}</small>` : ""}</td>
+              <td>${escapeHtml(at.mecanico)}</td>
+              <td>${escapeHtml(at.servico)}</td>
+              <td>${Number(at.quantidade) || 1}</td>
+              <td>${escapeHtml(at.formaPagamento)}</td>
+              <td>${formatarMoeda(at.valorTotalCentavos)}</td>
+              <td style="color:#4ade80; font-weight:600;">${formatarMoeda(at.valorComissaoCentavos)}</td>
+              <td>${estornado ? '<span style="color:#f87171;">ESTORNADO</span>' : '<span style="color:#86efac;">ATIVO</span>'}</td>
+            </tr>`;
+        }).join("");
+      }
+
+      const p = estado.paginacao;
+      document.getElementById("lblPaginacaoInfo").innerText = `Total de registros: ${p.totalRegistros}`;
+      document.getElementById("lblPagAtual").innerText = `Página ${p.page} de ${p.totalPages}`;
+      document.getElementById("btnPagAnt").disabled = p.page <= 1;
+      document.getElementById("btnPagProx").disabled = p.page >= p.totalPages;
+    }
+
+    function filtrarPorMecanicoAdmin(nome) {
+      document.getElementById("filtroMecanico").value = nome;
+      consultarDados(1, true);
+    }
+
+    // ------------------------------------------------------------------------
+    // GESTÃO DE SENHAS PELO ADMINISTRADOR
+    // ------------------------------------------------------------------------
+    async function salvarSenhaMecanico() {
+      const mecanicoId = document.getElementById("admSelMecanicoSenha").value;
+      const novaSenha = document.getElementById("admNovaSenhaMec").value.trim();
+
+      if (!mecanicoId || novaSenha.length < 4) {
+        alert("Selecione o mecânico e digite uma senha com no mínimo 4 caracteres.");
+        return;
+      }
+
+      mostrarLoader("Salvando senha criptografada...");
+      try {
+        const res = await fetch(obterEndpointApi(), {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "definirSenhaMecanico",
+            sessionToken: sessao.sessionToken,
+            mecanicoId: mecanicoId,
+            novaSenha: novaSenha
+          })
+        });
+        const data = await res.json();
+        if (data.status === "ok") {
+          document.getElementById("admNovaSenhaMec").value = "";
+          alert("✅ " + data.message);
+          consultarDados(estado.paginacao.page || 1, false);
+        } else {
+          alert("⚠️ " + (data.message || "Erro ao salvar senha."));
+        }
+      } catch (e) {
+        alert("Erro de conexão.");
+      } finally {
+        ocultarLoader();
+      }
+    }
+
+    async function alterarSenhaAdmin() {
+      const senhaAtual = document.getElementById("admSenhaAtual").value;
+      const novaSenha = document.getElementById("admSenhaNova").value.trim();
+
+      if (!senhaAtual || novaSenha.length < 6) {
+        alert("Informe a senha atual e uma nova senha com no mínimo 6 caracteres.");
+        return;
+      }
+
+      mostrarLoader("Atualizando senha do Administrador...");
+      try {
+        const res = await fetch(obterEndpointApi(), {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "alterarSenhaAdmin",
+            sessionToken: sessao.sessionToken,
+            senhaAtual: senhaAtual,
+            novaSenha: novaSenha
+          })
+        });
+        const data = await res.json();
+        if (data.status === "ok") {
+          document.getElementById("admSenhaAtual").value = "";
+          document.getElementById("admSenhaNova").value = "";
+          alert("✅ " + data.message);
+        } else {
+          alert("⚠️ " + (data.message || "Erro ao alterar senha."));
+        }
+      } catch (e) {
+        alert("Erro de conexão.");
+      } finally {
+        ocultarLoader();
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // PDF E CSV
+    // ------------------------------------------------------------------------
+    function prepararCabecalhoPdf(tituloExtra) {
+      const nomeEmp = (estado.config && estado.config.nomeEmpresa) || "Oficina Mecânica";
+      const inicio = formatarDataBr(document.getElementById("filtroInicio").value);
+      const fim = formatarDataBr(document.getElementById("filtroFim").value);
+      const alvo = sessao.role === "admin"
+        ? (document.getElementById("filtroMecanico").value || "Todos os Mecânicos")
+        : sessao.nome;
+
+      document.getElementById("pdfTitulo").innerText = `${nomeEmp} — ${tituloExtra}`;
+      document.getElementById("pdfSubtitulo").innerText =
+        `Profissional: ${alvo} | Período: ${inicio} até ${fim} | Emitido em: ${new Date().toLocaleString("pt-BR")}`;
+    }
+
+    function gerarPdfHistorico() {
+      document.body.classList.remove("print-resumo-only");
+      prepararCabecalhoPdf("Relatório de Serviços e Comissões");
+      window.print();
+    }
+
+    function gerarPdfResumoMecanicos() {
+      prepararCabecalhoPdf("Resumo Consolidado por Mecânico");
+      document.body.classList.add("print-resumo-only");
+      window.print();
+      setTimeout(() => document.body.classList.remove("print-resumo-only"), 300);
+    }
+
+    function exportarCsvServicos() {
+      const linhas = [["DataHora", "Cliente", "Mecanico", "Servico", "Qtd", "Pagamento", "ValorTotal", "Comissao", "Status"]];
+      estado.atendimentos.forEach(a => {
+        linhas.push([
+          a.dataHora, a.cliente, a.mecanico, a.servico, a.quantidade, a.formaPagamento,
+          ((Number(a.valorTotalCentavos) || 0) / 100).toFixed(2),
+          ((Number(a.valorComissaoCentavos) || 0) / 100).toFixed(2),
+          a.status
+        ]);
+      });
+      baixarCsv(linhas, `consulta_servicos_${getHojeIso()}.csv`);
+    }
+
+    function exportarCsvMecanicos() {
+      const linhas = [["Mecanico", "Atendimentos", "QtdServicos", "Faturamento", "Comissao"]];
+      estado.resumoMecanicos.forEach(m => {
+        linhas.push([
+          m.mecanico, m.atendimentos, m.quantidadeServicos,
+          ((Number(m.faturamentoCentavos) || 0) / 100).toFixed(2),
+          ((Number(m.comissaoCentavos) || 0) / 100).toFixed(2)
+        ]);
+      });
+      baixarCsv(linhas, `resumo_mecanicos_${getHojeIso()}.csv`);
+    }
+
+    function baixarCsv(linhas, nomeArquivo) {
+      const csv = "\uFEFF" + linhas.map(l => l.map(v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`).join(";")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = nomeArquivo;
+      a.click();
+    }
+
+    document.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>
